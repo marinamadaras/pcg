@@ -3,6 +3,7 @@
 #![feature(proc_macro_hygiene)]
 
 mod callbacks;
+mod yield_evaluator;
 
 use borrowck_body_storage::set_mir_borrowck;
 

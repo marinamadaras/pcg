@@ -438,4 +438,12 @@ impl<'tcx> PlaceCapabilities<'tcx> {
         self.get(place, ctxt)
             .is_some_and(|c| c == CapabilityKind::Exclusive)
     }
+
+    pub fn capability_of(&self, place: Place<'tcx>) -> Option<CapabilityKind> {
+        self.map.get(&place).copied()
+    }
+
+    pub fn capabilities_iter(&self) -> impl Iterator<Item = (Place<'tcx>, CapabilityKind)> + '_ {
+        self.map.iter().map(|(k, v)| (*k, *v))
+    }
 }

@@ -278,6 +278,35 @@ impl<'a, 'tcx: 'a, Ctxt: DataflowCtxt<'a, 'tcx>> FallableVisitor<'tcx>
                 location,
             )?;
         }
+        // at a Yield, eagerly restore E for locals that are live at the resume block but currently have W.
+        if self.phase() == EvalStmtPhase::PostMain
+            && let mir::TerminatorKind::Yield { resume, .. } = &terminator.kind
+        {
+            let resume = *resume;
+            if let Some(analysis_ctxt) = self.ctxt.try_into_analysis_ctxt() {
+                let live_at_resume =
+                    analysis_ctxt.body_analysis.rustc_liveness.live_on_entry(resume);
+                let places_to_restore: Vec<Place<'tcx>> = self
+                    .pcg
+                    .place_capabilities
+                    .capabilities_iter()
+                    .filter(|(place, cap)| {
+                        *cap == CapabilityKind::Write
+                            && place.projection.is_empty()
+                            && live_at_resume.contains(&place.local)
+                    })
+                    .map(|(place, _)| place)
+                    .collect();
+                for place in places_to_restore {
+                    self.record_and_apply_action(PcgAction::restore_capability(
+                        place,
+                        CapabilityKind::Exclusive,
+                        "yield: eagerly restore live local",
+                        self.ctxt,
+                    ))?;
+                }
+            }
+        }
         Ok(())
     }
 

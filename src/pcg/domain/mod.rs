@@ -34,6 +34,7 @@ use crate::{
         eval_stmt_data::EvalStmtData,
         initialized::DefinitelyInitialized,
         liveness::PlaceLiveness,
+        rustc_liveness::RustcLiveness,
     },
 };
 
@@ -94,6 +95,7 @@ impl<Capabilities: PartialEq> PartialEq for PcgDomainData<'_, '_, Capabilities> 
 pub(crate) struct BodyAnalysis<'a, 'tcx> {
     pub(crate) definitely_initialized: DefinitelyInitialized<'a, 'tcx>,
     pub(crate) place_liveness: PlaceLiveness<'a, 'tcx>,
+    pub(crate) rustc_liveness: RustcLiveness<'a, 'tcx>,
     pub(crate) loop_place_usage_analysis: LoopPlaceUsageAnalysis<'tcx>,
     pub(crate) loop_analysis: LoopAnalysis,
 }
@@ -102,12 +104,14 @@ impl<'a, 'tcx> BodyAnalysis<'a, 'tcx> {
     pub(crate) fn new(ctxt: CompilerCtxt<'a, 'tcx>, move_data: &'a MoveData<'tcx>) -> Self {
         let definitely_initialized = DefinitelyInitialized::new(ctxt.tcx(), ctxt.body(), move_data);
         let place_liveness = PlaceLiveness::new(ctxt);
+        let rustc_liveness = RustcLiveness::new(ctxt.tcx(), ctxt.body());
         let loop_analysis = LoopAnalysis::find_loops(ctxt.body());
         let loop_place_usage_analysis =
             LoopPlaceUsageAnalysis::new(ctxt.tcx(), ctxt.body(), &loop_analysis);
         Self {
             definitely_initialized,
             place_liveness,
+            rustc_liveness,
             loop_place_usage_analysis,
             loop_analysis,
         }

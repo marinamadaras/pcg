@@ -11,6 +11,7 @@ use pcg::{
     borrow_checker::r#impl::{NllBorrowCheckerImpl, PoloniusBorrowChecker},
     borrow_pcg::region_projection::{PcgRegion, RegionIdx},
     pcg::BodyWithBorrowckFacts,
+
     run_pcg,
     rustc_interface::{
         borrowck::{BorrowIndex, RichLocation},
@@ -60,6 +61,9 @@ pub(crate) struct PcgAsRustcCallbacks;
 
 impl driver::Callbacks for PcgAsRustcCallbacks {
     fn config(&mut self, config: &mut interface::Config) {
+        if !is_primary_crate() {
+            return;
+        }
         tracing::debug!("Setting mir_borrowck");
         assert!(config.override_queries.is_none());
         config.override_queries = Some(set_mir_borrowck);
@@ -83,6 +87,9 @@ impl driver::Callbacks for PcgAsRustcCallbacks {
 /// 1. Should be called for the same `tcx` where the borrow-checking occurred.
 /// 2. The `config` for the compiler run should have had `override_queries` set to [`set_mir_borrowck`].
 pub unsafe fn run_pcg_on_all_fns(tcx: TyCtxt<'_>) {
+    if in_cargo_crate() && !is_primary_crate() {
+        return;
+    }
     let global_settings = GlobalPcgSettings::new();
     let mut ctxt_creator = PcgCtxtCreator::new(tcx);
     let settings = ctxt_creator.settings().clone();
@@ -98,12 +105,6 @@ pub unsafe fn run_pcg_on_all_fns(tcx: TyCtxt<'_>) {
     if let Some(block) = settings.debug_block {
         tracing::info!("Debug block: {block:?}");
     }
-    if in_cargo_crate() && !is_primary_crate() {
-        // We're running in cargo, but not compiling the primary package
-        // We don't want to check dependencies, so abort
-        return;
-    }
-
     if std::env::var("PCG_TYPECHECK_ONLY")
         .unwrap_or_else(|_| "false".to_string())
         .parse::<bool>()
@@ -112,9 +113,20 @@ pub unsafe fn run_pcg_on_all_fns(tcx: TyCtxt<'_>) {
         return;
     }
 
+    // catch per-function panics so one unsupported function doesn't abort
+    let continue_on_panic = std::env::var("PCG_CONTINUE_ON_PANIC")
+        .map(|v| v == "true" || v == "1")
+        .unwrap_or(false);
+    if continue_on_panic {
+        // silence rustc's default panic
+        std::panic::set_hook(Box::new(|_| {}));
+    }
+
     for def_id in hir_body_owners(tcx) {
         let kind = tcx.def_kind(def_id);
-        if !matches!(kind, DefKind::Fn | DefKind::AssocFn) {
+        if !matches!(kind, DefKind::Fn | DefKind::AssocFn
+            | DefKind::Closure) { // async body gets compiled into a coroutine
+                                  // which rustc represents as a closure
             continue;
         }
         let item_name = tcx.def_path_str(def_id.to_def_id()).to_string();
@@ -151,7 +163,26 @@ pub unsafe fn run_pcg_on_all_fns(tcx: TyCtxt<'_>) {
         tracing::info!("Path: {:?}", body.body.span);
         tracing::debug!("Number of basic blocks: {}", body.body.basic_blocks.len());
         tracing::debug!("Number of locals: {}", body.body.local_decls.len());
-        run_pcg_on_fn(&body, &mut ctxt_creator);
+        if continue_on_panic {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                run_pcg_on_fn(&body, &mut ctxt_creator);
+            }));
+            if result.is_err() {
+                let has_yields = body.body.basic_blocks.iter().any(|bb| {
+                    matches!(
+                        bb.terminator().kind,
+                        pcg::rustc_interface::middle::mir::TerminatorKind::Yield { .. }
+                    )
+                });
+                if has_yields {
+                    eprintln!("// PCG YIELD SKIPPED (panicked): {item_name}");
+                } else {
+                    eprintln!("// PCG SKIPPED (panicked): {item_name}");
+                }
+            }
+        } else {
+            run_pcg_on_fn(&body, &mut ctxt_creator);
+        }
     }
     ctxt_creator.write_debug_visualization_metadata();
 }
@@ -195,6 +226,14 @@ pub(crate) fn run_pcg_on_fn<'tcx>(
         pcg_ctxt.settings(),
         &mut output,
     );
+
+    if std::env::var("PCG_CHECK_YIELD")
+        .unwrap_or_default()
+        .parse::<bool>()
+        .unwrap_or(false)
+    {
+        crate::yield_evaluator::run(&body.body, &mut output, &pcg_ctxt.ctxt().body_def_path_str());
+    }
 }
 
 fn emit_and_check_annotations(
