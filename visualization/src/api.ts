@@ -73,12 +73,14 @@ class FetchApi extends Api {
   }
 
   protected async fetchJsonFile(filePath: string): Promise<unknown> {
-    const response = await fetch(`${this.prefix}${filePath}`);
+    const encoded = filePath.split("/").map(encodeURIComponent).join("/");
+    const response = await fetch(`${this.prefix}${encoded}`);
     return await response.json();
   }
 
   protected async fetchTextFile(filePath: string): Promise<string> {
-    const response = await fetch(`${this.prefix}${filePath}`);
+    const encoded = filePath.split("/").map(encodeURIComponent).join("/");
+    const response = await fetch(`${this.prefix}${encoded}`);
     return await response.text();
   }
 }

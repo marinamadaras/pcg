@@ -15,6 +15,8 @@ pub mod eval_stmt_data;
 pub mod html;
 pub(crate) mod initialized;
 pub(crate) mod iter;
+pub mod eval_utils;
+pub mod rustc_liveness;
 pub mod json;
 pub(crate) mod liveness;
 pub(crate) mod logging;
@@ -85,6 +87,12 @@ impl GlobalPcgSettings {
         let allow_borrowck_errors =
             PcgSettings::process_bool_var(&mut processed_vars, "PCG_ALLOW_BORROWCK_ERRORS", false);
         let be_rustc = PcgSettings::process_bool_var(&mut processed_vars, "PCG_BE_RUSTC", false);
+        let _check_yield =
+            PcgSettings::process_bool_var(&mut processed_vars, "PCG_CHECK_YIELD", false);
+        let _continue_on_panic =
+            PcgSettings::process_bool_var(&mut processed_vars, "PCG_CONTINUE_ON_PANIC", false);
+        let _dump_coroutine_layout =
+            PcgSettings::process_bool_var(&mut processed_vars, "PCG_DUMP_COROUTINE_LAYOUT", false);
         (
             Self {
                 allow_borrowck_errors,

@@ -667,6 +667,17 @@ impl<'tcx> Place<'tcx> {
                     PcgUnsupportedError::ExpansionOfAliasType,
                 ));
             }
+            TyKind::Coroutine(_, args) => {
+                for (index, upvar_ty) in args.as_coroutine().upvar_tys().iter().enumerate() {
+                    if Some(index) != without_field {
+                        let field = FieldIdx::from_usize(index);
+                        let field_place =
+                            ctxt.tcx()
+                                .mk_place_field(self.to_rust_place(ctxt), field, upvar_ty);
+                        places.push(field_place.into());
+                    }
+                }
+            }
             _ => unreachable!("ty={:?} ({self:?})", typ),
         }
         Ok(places)

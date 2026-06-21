@@ -522,6 +522,22 @@ impl<'tcx> Place<'tcx> {
                         .map(|(i, ty)| (i.into(), ty))
                         .collect(),
                 ),
+                TyKind::Closure(_, args) => PlaceExpansion::fields(
+                    args.as_closure()
+                        .upvar_tys()
+                        .iter()
+                        .enumerate()
+                        .map(|(i, ty)| (i.into(), ty))
+                        .collect(),
+                ),
+                TyKind::Coroutine(_, args) => PlaceExpansion::fields(
+                    args.as_coroutine()
+                        .upvar_tys()
+                        .iter()
+                        .enumerate()
+                        .map(|(i, ty)| (i.into(), ty))
+                        .collect(),
+                ),
                 _ => unreachable!("Unexpected type: {:?}", self.ty(ctxt).ty),
             }
         }

@@ -819,7 +819,7 @@ fn mk_mir_graph(ctxt: CompilerCtxt<'_, '_>) -> MirGraph {
             }
             TerminatorKind::UnwindResume | TerminatorKind::Return | TerminatorKind::Unreachable => {
             }
-            TerminatorKind::UnwindTerminate(_) => todo!(),
+            TerminatorKind::UnwindTerminate(_) => {}
             TerminatorKind::Drop { target, .. } => {
                 edges.push(MirEdge {
                     source: format!("{bb:?}"),
@@ -883,10 +883,23 @@ fn mk_mir_graph(ctxt: CompilerCtxt<'_, '_>) -> MirGraph {
             }
             TerminatorKind::Yield {
                 value: _,
-                resume: _,
+                resume,
                 resume_arg: _,
-                drop: _,
-            } => todo!(),
+                drop,
+            } => {
+                edges.push(MirEdge {
+                    source: format!("{bb:?}"),
+                    target: format!("{resume:?}"),
+                    label: Cow::Borrowed("resume"),
+                });
+                if let Some(drop_target) = drop {
+                    edges.push(MirEdge {
+                        source: format!("{bb:?}"),
+                        target: format!("{drop_target:?}"),
+                        label: Cow::Borrowed("drop"),
+                    });
+                }
+            }
             TerminatorKind::FalseEdge {
                 real_target,
                 imaginary_target: _,
@@ -902,7 +915,7 @@ fn mk_mir_graph(ctxt: CompilerCtxt<'_, '_>) -> MirGraph {
                 });
             }
             TerminatorKind::InlineAsm { .. } => todo!(),
-            TerminatorKind::CoroutineDrop => todo!(),
+            TerminatorKind::CoroutineDrop => {}  // terminal, no successors
             _ => todo!(),
         }
     }
