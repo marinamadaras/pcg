@@ -1,3 +1,9 @@
+## cs4715 @ tu delft: marina mădăraș
+
+This is an adaptation of the original PCG implementation adding async/coroutine support.
+See [`cs4715/async-blindness/README.md`](cs4715/async-blindness/README.md) for instructions on running, and [`cs4715/async-blindness/REPORT.md`](cs4715/async-blindness/REPORT.md) for the project report.
+
+---
 # Place Capability Graphs (PCG) Analysis Library
 
 This repository contains the Rust implementation of the PCG Analysis.
